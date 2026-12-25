@@ -1,0 +1,229 @@
+name: Render Abhi Unplugged TV Horror Short v6 FAST (9:16 3D)
+
+on:
+  workflow_dispatch:
+    inputs:
+      render_mode:
+        description: "Run keyframes_only (~90s) first to verify Abhi, Grandpa, creepy ghost & live TV, then full_video!"
+        required: true
+        default: "keyframes_only"
+        type: choice
+        options:
+          - "keyframes_only"
+          - "full_video"
+      fps:
+        description: "Frames per second (24 = ultra-smooth cinematic Shorts)"
+        required: true
+        default: "24"
+        type: choice
+        options:
+          - "24"
+          - "20"
+          - "15"
+      resolution:
+        description: "Vertical 9:16 YouTube Shorts Resolution (1080x1920 = crisp Full HD)"
+        required: true
+        default: "1080x1920"
+        type: choice
+        options:
+          - "1080x1920"
+          - "720x1280"
+
+jobs:
+  preflight:
+    name: Pre-Flight Syntax & Audio Sync Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack Unplugged TV 9:16 ZIP
+        run: |
+          if [ -f abhi-unplugged-tv-short-9x16-v6.zip ]; then
+            unzip -o abhi-unplugged-tv-short-9x16-v6.zip
+          else
+            ZIP_FILE=$(ls -t abhi-unplugged-tv-short*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+          ls -lh
+
+      - name: Run Pre-Flight Syntax & Audio Gate
+        run: python render_video.py --preflight
+
+  render_keyframes:
+    name: Fast Keyframes Preview (30 HD 9:16 Shots + Collage + Audio Preview MP4)
+    needs: preflight
+    if: ${{ (inputs.render_mode || 'keyframes_only') == 'keyframes_only' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack Unplugged TV 9:16 ZIP
+        run: |
+          if [ -f abhi-unplugged-tv-short-9x16-v6.zip ]; then
+            unzip -o abhi-unplugged-tv-short-9x16-v6.zip
+          else
+            ZIP_FILE=$(ls -t abhi-unplugged-tv-short*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Fast Install Playwright, Pillow & Verify FFmpeg (Skip Slow APT)
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          pip install --quiet playwright pillow
+          playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=['--no-sandbox']); b.close(); p.stop(); print('[OK] Chromium launched without apt install-deps!')" || playwright install-deps chromium
+
+      - name: Render 30 HD 9:16 Keyframes + 6x5 Collage + Synced Audio Preview Video
+        run: |
+          RES="${{ inputs.resolution || '1080x1920' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          python render_video.py \
+            --keyframes-only \
+            --width "$W" \
+            --height "$H" \
+            --out-dir keyframes_out \
+            --audio short_audio.wav \
+            --preview-mp4 abhi_unplugged_tv_9x16_v6_keyframes_preview.mp4 \
+            --collage unplugged_tv_9x16_v6_keyframes_collage.jpg
+
+      - name: Upload 9:16 Keyframes & Preview (auto-deletes in 2 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: abhi-unplugged-tv-v6-keyframes-run-${{ github.run_number }}
+          path: |
+            unplugged_tv_9x16_v6_keyframes_collage.jpg
+            abhi_unplugged_tv_9x16_v6_keyframes_preview.mp4
+            keyframes_out/keyframes/*.jpg
+          retention-days: 2
+
+  render_chunks:
+    name: Full 9:16 Horror Short — Chunk ${{ matrix.chunk }} / 4
+    needs: preflight
+    if: ${{ inputs.render_mode == 'full_video' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: [0, 1, 2, 3]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack Unplugged TV 9:16 ZIP
+        run: |
+          if [ -f abhi-unplugged-tv-short-9x16-v6.zip ]; then
+            unzip -o abhi-unplugged-tv-short-9x16-v6.zip
+          else
+            ZIP_FILE=$(ls -t abhi-unplugged-tv-short*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Fast Install Playwright, Pillow & Verify FFmpeg (Skip Slow APT)
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          pip install --quiet playwright pillow
+          playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True, args=['--no-sandbox']); b.close(); p.stop(); print('[OK] Chromium launched without apt install-deps!')" || playwright install-deps chromium
+
+      - name: Render Parallel 9:16 3D Chunk ${{ matrix.chunk }}
+        run: |
+          RES="${{ inputs.resolution || '1080x1920' }}"
+          FPS="${{ inputs.fps || '24' }}"
+          W="${RES%x*}"
+          H="${RES#*x}"
+          python render_video.py \
+            --chunk-index "${{ matrix.chunk }}" \
+            --total-chunks 4 \
+            --fps "$FPS" \
+            --width "$W" \
+            --height "$H" \
+            --out-dir "chunk_out_${{ matrix.chunk }}"
+
+      - name: Upload Temp Chunk Artifact (auto-deletes in 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unplugged-tv-v6-chunk-${{ matrix.chunk }}
+          path: chunk_out_${{ matrix.chunk }}
+          retention-days: 1
+
+  merge_final:
+    name: Stitch Final 1080x1920 9:16 Short MP4 + Telugu Audio & Collage
+    needs: render_chunks
+    if: ${{ inputs.render_mode == 'full_video' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unpack Unplugged TV 9:16 ZIP
+        run: |
+          if [ -f abhi-unplugged-tv-short-9x16-v6.zip ]; then
+            unzip -o abhi-unplugged-tv-short-9x16-v6.zip
+          else
+            ZIP_FILE=$(ls -t abhi-unplugged-tv-short*.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then unzip -o "$ZIP_FILE"; fi
+          fi
+
+      - name: Install Pillow & Verify FFmpeg
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=15 update -qq && sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg)
+          pip install pillow
+
+      - name: Download All 4 Rendered Chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unplugged-tv-v6-chunk-*
+          path: downloaded_chunks
+
+      - name: Merge 4 Chunks + Sync Telugu Audio + Build Collage
+        run: |
+          python render_video.py \
+            --merge-chunks \
+            --chunks-dir downloaded_chunks \
+            --audio short_audio.wav \
+            --output abhi_unplugged_tv_short_9x16_v6.mp4 \
+            --collage unplugged_tv_9x16_v6_keyframes_collage.jpg
+
+      - name: Upload Final 9:16 Horror Short MP4 (auto-deletes in 2 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: abhi-unplugged-tv-short-v6-run-${{ github.run_number }}
+          path: |
+            abhi_unplugged_tv_short_9x16_v6.mp4
+            unplugged_tv_9x16_v6_keyframes_collage.jpg
+          retention-days: 2
